@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="Jogo fofo de caixa de mercado em 3D para VR box, com cores pastel e carinhas. Usa giroscópio e olhar, sem controle. Passe as compras, embale, dê o troco e atenda clientes chatos, normais e gente boa.">
+<title>Mercadinho Fofo VR</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#ffe9f3;overflow:hidden;font-family:'Baloo 2','Nunito','Trebuchet MS',system-ui,sans-serif}
+#start{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;
+  background:linear-gradient(160deg,#ffd6e8 0%,#d6f0ff 55%,#fff3c4 100%);overflow:hidden}
+.card{position:relative;background:rgba(255,255,255,.88);border-radius:32px;padding:20px 24px;max-width:520px;text-align:center;color:#6b4e7a;
+  box-shadow:0 10px 0 #ffb3d1,0 22px 40px rgba(180,100,150,.25);border:4px solid #fff}
+.card h1{margin:0;font-size:30px;line-height:1.05;color:#ff5fa0;font-weight:800;text-shadow:0 3px 0 #ffe0ee}
+.card h1 small{display:block;font-size:16px;color:#7ab8ff;text-shadow:none;margin-top:4px}
+.card p{margin:10px 0;font-size:16px;font-weight:600}
+.tips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.tips span{background:#fff0f7;border-radius:16px;padding:6px 10px;font-size:14px;font-weight:700;border:2px solid #ffd1e6}
+#go{font-family:inherit;font-size:26px;font-weight:800;padding:14px 38px;border:0;border-radius:999px;color:#fff;margin-top:8px;
+  background:linear-gradient(#ff8fc0,#ff5fa0);box-shadow:0 7px 0 #d93f81,0 14px 22px rgba(217,63,129,.35);animation:pulo 1.4s ease-in-out infinite}
+#go:active{transform:translateY(5px);box-shadow:0 2px 0 #d93f81}
+@keyframes pulo{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.fl{position:absolute;font-size:34px;animation:flut 5s ease-in-out infinite}
+@keyframes flut{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-16px) rotate(6deg)}}
+</style>
+</head>
+<body>
+<div id="start">
+  <span class="fl" style="left:8%;top:12%">🍎</span><span class="fl" style="right:10%;top:10%;animation-delay:.8s">🧁</span>
+  <span class="fl" style="left:12%;bottom:14%;animation-delay:1.6s">🥛</span><span class="fl" style="right:8%;bottom:12%;animation-delay:2.4s">🍞</span>
+  <span class="fl" style="left:46%;top:4%;animation-delay:1.2s">⭐</span>
+  <div class="card">
+    <h1>🛒 Mercadinho Bom Preço<small>Caixa Fofinho em VR 🥽</small></h1>
+    <p>Coloque o celular no VR box e atenda a fofurada! 💕</p>
+    <div class="tips"><span>👀 Olhe 1s para escolher</span><span>🧺 Passe e embale</span><span>💳 Cobre e pronto!</span></div>
+    <button id="go">Começar ✨</button>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const fmt = c => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const PAL = [0xffb3d1,0xb8f0d8,0xbfe3ff,0xfff0a8,0xd9c9ff,0xffd0b3];
+const ITENS = [
+  {n:'Arroz 5kg', p:2290, h:1, c:0xfff0a8, s:'p'}, {n:'Feijão', p:899, h:1, c:0xd9a58a, s:'c'},
+  {n:'Leite', p:499, h:1, c:0xffffff, s:'k'}, {n:'Ovos', p:1250, f:1, c:0xfff0d6, s:'b'},
+  {n:'Pão', p:690, f:1, c:0xffd9a0, s:'p'}, {n:'Refri', p:999, h:1, c:0xff9fb0, s:'c'},
+  {n:'Biscoito', p:350, c:0xffcf8a, s:'b'}, {n:'Chocolate', p:460, c:0xc9967a, s:'k'},
+  {n:'Sabão', p:1890, h:1, c:0xa8d8ff, s:'b'}, {n:'Iogurte', p:320, f:1, c:0xffc2e2, s:'c'}
+];
+const BILLS = [20000,10000,5000,2000,1000,500,200,100,50,25,10,5];
+const COR = {20000:0xcfcfd9,10000:0x9fe0d8,5000:0xffc79a,2000:0xffe08a,1000:0xff9fb0,500:0xc9b3ff,200:0xa8d0ff};
+const TIPOS = {
+  chato:  {cor:0xff9a9a, t:50,  fala:['Demorou demais!','Cadê o desconto?','Hmpf!']},
+  normal: {cor:0xa8c8ff, t:90,  fala:['Oi, tudo bem?','Quanto deu?','Pode passar.']},
+  bom:    {cor:0xa8f0c8, t:120, fala:['Você é um amor!','Fica com o troquinho!','Que dia lindo!']}
+};
+const G = {
+  c: new THREE.CylinderGeometry(.07,.07,.2,16), b: new THREE.BoxGeometry(.17,.17,.17),
+  p: new THREE.BoxGeometry(.22,.12,.14), k: new THREE.BoxGeometry(.1,.2,.1)
+};
+const eyeGeo = new THREE.SphereGeometry(.014,8,6), eyeMat = new THREE.MeshBasicMaterial({color:0x2b2030});
+const blGeo = new THREE.SphereGeometry(.015,8,6), blMat = new THREE.MeshBasicMaterial({color:0xff8fb0});
+
+// ---------- Three.js básico ----------
+const R = new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+R.setSize(innerWidth, innerHeight);
+R.setScissorTest(true);
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(R.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xffe9f3);
+scene.fog = new THREE.Fog(0xffe9f3, 14, 30);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xe8b8cc, .75));
+const sun = new THREE.DirectionalLight(0xffffff, .7); sun.position.set(2, 6, 2); sun.target.position.set(0, 0, -3);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005;
+const shc = sun.shadow.camera; shc.left = -6; shc.right = 6; shc.top = 6; shc.bottom = -6; shc.near = 1; shc.far = 20;
+scene.add(sun, sun.target);
+const pl = new THREE.PointLight(0xffe6f0, .3, 12); pl.position.set(0, 3.6, -1.5); scene.add(pl);
+
+const head = new THREE.Group(); head.position.set(0, 1.6, 0); scene.add(head);
+const camL = new THREE.PerspectiveCamera(70, innerWidth/2/innerHeight, .05, 50); camL.position.x = -.032; head.add(camL);
+const camR = new THREE.PerspectiveCamera(70, innerWidth/2/innerHeight, .05, 50); camR.position.x = .032; head.add(camR);
+
+const mat = c => new THREE.MeshLambertMaterial({color:c});
+function box(w,h,d,c,x,y,z,parent){ const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(c)); m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true; (parent||scene).add(m); return m; }
+function cyl(r,h,c,x,y,z,parent){ const m = new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,16), mat(c)); m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true; (parent||scene).add(m); return m; }
+function sph(r,c,x,y,z,parent,sy){ const m = new THREE.Mesh(new THREE.SphereGeometry(r,16,12), mat(c)); m.position.set(x,y,z); if (sy) m.scale.y = sy; m.castShadow = true; (parent||scene).add(m); return m; }
+function label(txt, bg, fg, w, h, fs){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  const rr = Math.min(28, h/3);
+  x.beginPath(); x.moveTo(rr,0); x.arcTo(w,0,w,h,rr); x.arcTo(w,h,0,h,rr); x.arcTo(0,h,0,0,rr); x.arcTo(0,0,w,0,rr); x.closePath();
+  x.fillStyle = bg; x.fill(); x.lineWidth = 8; x.strokeStyle = 'rgba(255,255,255,.9)'; x.stroke();
+  x.fillStyle = fg; x.font = 'bold ' + (fs||30) + 'px "Baloo 2", sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(txt, w/2, h/2);
+  return new THREE.CanvasTexture(c);
+}
+function spr(txt, s, bg='#fff', fg='#6b4e7a', w=512, h=128){
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:label(txt,bg,fg,w,h), transparent:true, depthTest:false}));
+  sp.scale.set(s, s*h/w, 1); sp.userData.w = w; sp.userData.h = h; sp.raycast = () => {};
+  return sp;
+}
+function setTex(sp, txt, bg='#fff', fg='#6b4e7a'){
+  sp.material.map = label(txt, bg, fg, sp.userData.w, sp.userData.h); sp.material.needsUpdate = true;
+}
+function goods(i,x,y,z){
+  const c = PAL[i % 6];
+  if (i % 3 === 0) sph(.12,c,x,y+.12,z,null,.9);
+  else if (i % 3 === 1) cyl(.08,.28,c,x,y+.14,z);
+  else box(.22,.28,.2,c,x,y+.14,z);
+}
+
+// ---------- Loja fofa ----------
+const ft = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff1f6'; x.fillRect(0,0,64,64);
+  x.fillStyle = '#ffd6e6'; x.fillRect(0,0,32,32); x.fillRect(32,32,32,32);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10,10); return t;
+})();
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshLambertMaterial({map:ft}));
+floor.rotation.x = -Math.PI/2; floor.position.set(0,0,-5); floor.receiveShadow = true; scene.add(floor);
+cyl(1.3,.02,0xb8f0d8,0,.01,-.1);                                       // tapetinho verde
+box(20,.1,20,0xe9f6ff,0,4.1,-5);                                         // teto azulzinho
+[-2,0,2].forEach(x => { const l = box(.9,.06,.3,0xffffff,x,4.02,-2.5); l.material.emissive.set(0xffeef6); });
+[-2.5,0,2.5].forEach(x => [[0,0],[.3,.05],[-.3,.05]].forEach(o => sph(.28,0xffffff,x+o[0],3.75+o[1],-3.5,null,.7)));  // nuvenzinhas
+box(14,4,.2,0xd8f6e8,0,2,-6);                                            // parede do fundo menta
+box(14,.5,.22,0xffb3d1,0,3.3,-5.95);
+for (let i=-6; i<=6; i++) sph(.26,0xffb3d1,i*1,3.05,-5.9);                // barrinha recortada
+box(.2,4,12,0xffd1e3,-4,2,-2); box(.2,4,12,0xffd1e3,4,2,-2);             // paredes laterais rosa
+box(.22,.4,12,0xffffff,-4,3.2,-2); box(.22,.4,12,0xffffff,4,3.2,-2);
+for (let s=0; s<3; s++) {
+  box(7.5,.08,.5,0xffffff,0,1.2+s*.7,-5.6);
+  for (let i=0; i<14; i++) goods(i+s,-3.4+i*.52,1.24+s*.7,-5.6);
+  for (const sx of [-3.55, 3.55]) {
+    box(.5,.08,5,0xffffff,sx,1.2+s*.7,-3.2);
+    for (let i=0; i<7; i++) goods(i+s+1,sx,1.24+s*.7,-5.4+i*.7);
+  }
+}
+const sign = spr('🛒 MERCADINHO BOM PREÇO', 3.2, '#ff8fbc', '#fff', 1024, 256); sign.position.set(0,2.75,-5.8); scene.add(sign);
+const promo = spr('OFERTA! 25% OFF 💕', 2.2, '#fff0a8', '#ff5fa0', 512, 256); promo.position.set(-2.4,2.3,-4.3); scene.add(promo);
+// balões, plantinhas e bichinho
+[0xffb3d1,0xfff0a8,0xbfe3ff,0xb8f0d8].forEach((c,i) => {
+  sph(.18,c,-2.9+i*.25,3.0+(i%2)*.2,-4.2); cyl(.005,.8,0xffffff,-2.9+i*.25,2.5+(i%2)*.2,-4.2);
+});
+[-3.2, 3.2].forEach(x => {
+  cyl(.16,.3,0xffb3d1,x,.15,-1.2);
+  [0,1,2].forEach(i => sph(.18,0x9fe0b8,x+(i-1)*.1,.45+i*.12,-1.2));
+});
+// máquina de chiclete
+cyl(.2,.9,0xff8fbc,-3.1,.45,-3.8);
+const globe = new THREE.Mesh(new THREE.SphereGeometry(.38,20,16), new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.35}));
+globe.position.set(-3.1,1.2,-3.8); scene.add(globe);
+for (let i=0; i<14; i++) sph(.07,PAL[i%6],-3.1+Math.cos(i*2.1)*.2,1.05+(i%4)*.08,-3.8+Math.sin(i*2.1)*.2);
+// monitor fofo
+const mon = new THREE.Group(); mon.position.set(2.5,0,-3.6); scene.add(mon);
+box(.1,.6,.1,0xe6e6f0,0,.3,0,mon); box(.9,.7,.1,0xffffff,0,.95,0,mon); box(.78,.58,.02,0xbfe3ff,0,.95,.06,mon);
+sph(.05,0x2b2030,-.15,1.03,.08,mon); sph(.05,0x2b2030,.15,1.03,.08,mon);
+const mm = new THREE.Mesh(new THREE.TorusGeometry(.08,.015,8,16,Math.PI), mat(0xff5fa0)); mm.rotation.z = Math.PI; mm.position.set(0,.88,.08); mon.add(mm);
+sph(.05,0xff9fbf,-.27,.9,.08,mon,.6); sph(.05,0xff9fbf,.27,.9,.08,mon,.6);
+
+// balcão do caixa
+box(3.6,.9,.8,0xffb3d1,0,.45,-.9); box(3.7,.06,.85,0xffffff,0,.93,-.9);
+box(3.6,.9,.6,0xffb3d1,0,.45,-1.9); box(3.7,.06,.65,0xffffff,0,.93,-1.9);
+box(3.65,.1,.82,0xb8f0d8,0,.8,-.9);
+// registradora fofa
+box(.6,.4,.45,0xa8d8ff,-1.0,1.13,-1.05);
+box(.55,.06,.4,0x8fc4f2,-1.0,1.36,-1.05);
+const regScr = spr('R$ 0,00', .5, '#d8ffd0', '#3a7a4a', 256, 96); regScr.position.set(-1.0,1.55,-1.0); scene.add(regScr);
+[0xb8f0d8,0xfff0a8,0xff9fbf].forEach((c,i) => sph(.045,c,-1.15+i*.15,1.38,-.88));
+box(1.3,.03,.5,0xd9c9ff,-1.2,.955,-.65);                  // bandeja de dinheiro lilás
+box(.6,.03,.35,0xe6e6f0,.3,.96,-.75);                     // leitor
+box(.5,.3,.35,0xfff0d6,1.45,1.08,-.8);                    // sacolinha
+cyl(.02,.2,0xff9fbf,1.45,1.28,-.8);
+// bolo na mesa do cliente
+const bolo = new THREE.Group(); bolo.position.set(1.5,.96,-1.9); scene.add(bolo);
+cyl(.22,.04,0xffffff,0,.02,0,bolo); cyl(.17,.12,0xffe0ec,0,.1,0,bolo); sph(.04,0xff4d6d,0,.2,0,bolo);
+// ursinho no balcão
+const urso = new THREE.Group(); urso.position.set(1.65,.96,-1.2); scene.add(urso);
+sph(.13,0xc9966a,0,.13,0,urso,.95); sph(.1,0xc9966a,0,.34,0,urso);
+sph(.04,0xc9966a,-.08,.43,0,urso); sph(.04,0xc9966a,.08,.43,0,urso);
+sph(.04,0xf2d0a9,0,.32,.09,urso,.8); sph(.015,0x2b2030,-.04,.37,.09,urso); sph(.015,0x2b2030,.04,.37,.09,urso);
+
+// Cliente fofinho
+const cust = new THREE.Group(); cust.position.set(0,0,-2.6); scene.add(cust);
+const body = new THREE.Mesh(new THREE.SphereGeometry(.32,24,16), mat(TIPOS.normal.cor));
+body.position.y = .4; body.scale.y = 1.1; body.castShadow = true; cust.add(body);
+const headM = sph(.26,0xffe0c2,0,1.05,0,cust);
+const hair = new THREE.Mesh(new THREE.SphereGeometry(.275,20,12,0,Math.PI*2,0,Math.PI/3), mat(pick([0x6b4a3a,0x2b2030,0xe8c26a,0xd9805a,0xc9a0ff])));
+hair.position.set(0,1.05,-.01); cust.add(hair);
+const ears = [-.26,.26].map(x => sph(.06,0xffe0c2,x,1.05,0,cust));
+[-.09,.09].forEach(x => { sph(.045,0x2b2030,x,1.06,.235,cust); sph(.015,0xffffff,x+.015,1.08,.275,cust); sph(.008,0xffffff,x-.012,1.04,.278,cust); });
+const cheeks = [-.15,.15].map(x => { const c = sph(.04,0xff9fbf,x,.99,.205,cust); c.scale.z = .35; return c; });
+const browL = box(.09,.02,.02,0x4a3a4a,-.09,1.17,.215,cust), browR = box(.09,.02,.02,0x4a3a4a,.09,1.17,.215,cust);
+const mouth = new THREE.Mesh(new THREE.TorusGeometry(.045,.008,8,16,Math.PI), mat(0xc2406a));
+mouth.position.set(0,.985,.245); mouth.rotation.z = Math.PI; cust.add(mouth);
+const arms = [-.34,.34].map(x => { const a = cyl(.045,.4,0xffe0c2,x,.55,0,cust); a.rotation.z = x < 0 ? .2 : -.2; return a; });
+[-.12,.12].forEach(x => sph(.1,0xff9fbf,x,.05,.08,cust,.6));
+function setFace(k){
+  const a = k === 'chato' ? .45 : k === 'bom' ? -.2 : 0;
+  browL.rotation.z = -a; browR.rotation.z = a;
+  mouth.rotation.z = k === 'chato' ? 0 : Math.PI; mouth.position.y = k === 'chato' ? .93 : .985;
+  cheeks.forEach(c => c.material.color.set(k === 'chato' ? 0xff6b6b : 0xff9fbf));
+}
+// acessórios fofos
+const collar = new THREE.Mesh(new THREE.TorusGeometry(.2,.04,8,20), mat(0xffffff)); collar.rotation.x = Math.PI/2; collar.position.set(0,.78,0); cust.add(collar);
+[.55,.4,.25].forEach(y => sph(.03,0xffffff,0,y,.31,cust));
+const tails = [-.3,.3].map(x => { const t = new THREE.Mesh(new THREE.SphereGeometry(.1,14,10), hair.material); t.position.set(x,.9,-.02); t.castShadow = true; cust.add(t); return t; });
+const bun = new THREE.Mesh(new THREE.SphereGeometry(.11,14,10), hair.material); bun.position.set(0,1.37,-.02); bun.castShadow = true; cust.add(bun);
+const bow = new THREE.Group(); bow.position.set(.16,1.26,.12); cust.add(bow);
+[-.045,.045].forEach(x => { const w = sph(.045,0xff5fa0,x,0,0,bow); w.scale.set(1,.7,.7); });
+sph(.025,0xffd1e6,0,0,0,bow);
+const hat = new THREE.Mesh(new THREE.ConeGeometry(.12,.28,16), mat(0xffd1e6)); hat.position.set(0,1.48,-.02); hat.castShadow = true; cust.add(hat);
+sph(.03,0xfff0a8,0,.15,0,hat);
+const bubble = spr('', 1.6); bubble.position.set(0,1.95,0); cust.add(bubble);
+const custBar = new THREE.Mesh(new THREE.BoxGeometry(.6,.05,.05), new THREE.MeshBasicMaterial({color:0x7be0a8}));
+custBar.position.set(0,1.62,0); cust.add(custBar);
+
+// Mira e HUD
+const fill = new THREE.Mesh(new THREE.CircleGeometry(.025,24), new THREE.MeshBasicMaterial({color:0xffffff, depthTest:false, transparent:true}));
+fill.position.set(0,0,-1); fill.renderOrder = 999; head.add(fill);
+const ring = new THREE.Mesh(new THREE.RingGeometry(.025,.034,24), new THREE.MeshBasicMaterial({color:0xff4d94, depthTest:false}));
+ring.position.set(0,0,-1); ring.renderOrder = 998; head.add(ring);
+const hud = spr('', 1.1, '#ff8fbc', '#fff'); hud.position.set(0,.45,-1.4); head.add(hud);
+const msgS = spr('', 1.1, '#8a6aa0', '#fff'); msgS.position.set(0,.15,-1.4); head.add(msgS);
+
+// ---------- Estado ----------
+let cli, items = [], pat = 0, fase = 'passar', given = 0, troco = 0, total = 0;
+let score = 0, rec = 0, served = 0, over = false, msgText = '';
+let lock = 0, hover = null, dwell = 0, ori = null, yaw = 0, pitch = 0, last = performance.now();
+const statics = [], ray = new THREE.Raycaster();
+let targets = [];
+
+function falar(t){ setTex(bubble, t, '#fff', '#6b4e7a'); }
+function updateHud(){
+  setTex(hud, `⭐ ${score}   Dia ${Math.floor(served/5)+1}   💔 ${rec}/3`, '#ff8fbc', '#fff');
+  const pay = '';
+  setTex(msgS, pay + msgText, '#8a6aa0', '#fff');
+  setTex(regScr, fmt(items.filter(x => x.loc !== 'cart').reduce((s,x) => s + x.p, 0)), '#d8ffd0', '#3a7a4a');
+}
+
+function layout(){
+  const cnt = {cart:0, scan:0, bag:0};
+  items.forEach(x => {
+    const k = cnt[x.loc]++;
+    if (x.loc === 'cart')      x.mesh.position.set(-1.5 + k*.55, 1.03, -1.9);
+    else if (x.loc === 'scan') x.mesh.position.set(-.3 + k*.3, 1.03, -.75);
+    else                       x.mesh.position.set(1.35 + (k%2)*.2, 1.34 + Math.floor(k/2)*.2, -.8);
+  });
+}
+
+function clicar(i){
+  if (fase !== 'passar' || over) return;
+  const it = items[i];
+  if (it.loc === 'cart') it.loc = 'scan';
+  else if (it.loc === 'scan') {
+    it.loc = 'bag';
+    if (it.h && items.some(x => x.loc === 'bag' && x !== it && x.f)) {
+      pat -= 15000; falar('Ai! Amassou tudo!'); msgText = 'Pesado em cima do frágil!';
+    }
+  } else it.loc = 'scan';
+  if (items.every(x => x.loc === 'bag')) {
+    fase = 'pagar';
+    falar('Pode cobrar, por favor! 💕');
+    msgText = 'Olhe para Cobrar 💳 (' + fmt(total) + ')';
+  }
+  layout(); updateHud();
+}
+
+function novo(){
+  if (over) return;
+  const r = Math.random();
+  const k = r < .35 ? 'chato' : r < .75 ? 'normal' : 'bom';
+  const T = TIPOS[k];
+  cli = {k, T, max: T.t * 1000}; pat = cli.max; fase = 'passar';
+  items.forEach(x => scene.remove(x.mesh));
+  items = [];
+  const qtd = 2 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < qtd; i++) {
+    const d = pick(ITENS);
+    const geo = G[d.s]; if (!geo.boundingBox) geo.computeBoundingBox();
+    const m = new THREE.Mesh(geo, mat(d.c)); m.castShadow = true;
+    const idx = i;
+    m.userData.act = () => clicar(idx);
+    const fz = geo.boundingBox.max.z + .002;
+    [-.035,.035].forEach(x => { const e = new THREE.Mesh(eyeGeo, eyeMat); e.position.set(x,.02,fz); m.add(e); });
+    [-.06,.06].forEach(x => { const b = new THREE.Mesh(blGeo, blMat); b.position.set(x,-.01,fz); b.scale.z = .3; m.add(b); });
+    const s = spr(`${d.n} ${fmt(d.p)}`, .6, '#fff', '#6b4e7a', 512, 96);
+    s.position.y = .22; m.add(s);
+    scene.add(m);
+    items.push({...d, loc:'cart', mesh:m});
+  }
+  total = items.reduce((s,x) => s + x.p, 0);
+  cli.paid = [2000,5000,10000,20000,50000].find(v => v > total);
+  troco = cli.paid - total; given = 0;
+  body.material.color.set(T.cor); setFace(k);
+  const skin = pick([0xffe0c2,0xf5c9a0,0xd9a577,0xb67b52,0x8d5a3a]);
+  [headM, ...ears, ...arms].forEach(m => m.material.color.set(skin));
+  hair.material.color.set(pick([0x6b4a3a,0x2b2030,0xe8c26a,0xd9805a,0xc9a0ff,0xff9fc6]));
+  const st = Math.floor(Math.random() * 3);
+  tails.forEach(t => t.visible = st === 1); bun.visible = st === 2;
+  bow.visible = Math.random() < .5; hat.visible = st === 0 && Math.random() < .3;
+  targets = [...statics, ...items.map(x => x.mesh)];
+  layout(); falar(pick(T.fala)); msgText = ''; updateHud();
+}
+
+function leave(){
+  rec++; pat = 0; fase = 'saindo';
+  falar('Cansei de esperar! Tchau!'); msgText = 'O cliente foi embora!';
+  checkRec(); updateHud();
+  if (!over) setTimeout(novo, 1500);
+}
+
+function deliver(){
+  if (fase !== 'pagar' || over) return;
+  if (true) {
+    const bonus = Math.round(pat / cli.max * 10);
+    let pts = 10 + bonus, extra = '';
+    if (cli.k === 'bom' && Math.random() < .7) {
+      const g = 500 + Math.floor(Math.random() * 1500);
+      pts += Math.round(g/100); extra = ` Gorjeta ${fmt(g)}!`;
+    }
+    score += pts; served++; fase = 'saindo';
+    falar(cli.k === 'chato' ? 'Hmpf... tá bom.' : cli.k === 'bom' ? 'Valeu demais! 💕' : 'Obrigado, bom dia!');
+    msgText = `Pago ${fmt(total)}! +${pts}${extra}`;
+    updateHud();
+    setTimeout(novo, 1500);
+  } else {
+    given = 0;
+    if (cli.k === 'chato') { rec++; pat -= 10000; falar('Errou o troco! Vou reclamar!'); }
+    else if (cli.k === 'normal') { pat -= 5000; falar('Confere de novo, por favor?'); }
+    else falar('Tudo bem, sem pressa!');
+    msgText = 'Troco errado!';
+    checkRec(); updateHud();
+  }
+}
+
+function checkRec(){
+  if (rec >= 3) { over = true; fase = 'fim'; msgText = `Fim! Pontuação ${score}. Olhe em Recomeçar.`; updateHud(); }
+}
+
+function reiniciar(){
+  score = 0; rec = 0; served = 0; over = false; msgText = '';
+  novo();
+}
+
+// Botões 3D (selecionados pelo olhar)
+function btn(txt, x, y, z, color, act, w, coin){
+  const m = new THREE.Mesh(coin ? new THREE.CylinderGeometry(w/2,w/2,.04,20) : new THREE.BoxGeometry(w,.03,w*.6), mat(color));
+  m.position.set(x, y, z); m.userData.act = act; m.castShadow = true; scene.add(m);
+  const s = spr(txt, .3, '#fff', '#6b4e7a', 256, 128); s.position.set(0,.12,0); m.add(s);
+  statics.push(m);
+}
+[].forEach((v,i) => {
+  const c = i % 6, r = Math.floor(i / 6);
+  btn(fmt(v), -1.7 + c*.2, .98, -.55 - r*.2, COR[v] || 0xffe08a,
+      () => { if (fase === 'pagar' && !over) { given += v; updateHud(); } }, v < 200 ? .14 : .19, v < 200);
+});
+
+btn('Cobrar 💳', -1.2, .98, -.65, 0xff8fbc, deliver, .4);
+btn('Recomeçar', 1.7, 1.5, -1.5, 0xb8f0d8, () => { if (over) reiniciar(); }, .2);
+
+// ---------- Orientação e olhar ----------
+window.addEventListener('deviceorientation', e => { if (e.beta != null) ori = e; });
+let dragging = false;
+addEventListener('mousedown', () => dragging = true);
+addEventListener('mouseup', () => dragging = false);
+addEventListener('mousemove', e => { if (dragging) { yaw -= e.movementX * .004; pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * .004)); } });
+
+function applyOri(){
+  if (ori) {
+    const e = new THREE.Euler(THREE.MathUtils.degToRad(ori.beta), THREE.MathUtils.degToRad(ori.alpha), -THREE.MathUtils.degToRad(ori.gamma), 'YXZ');
+    const q = new THREE.Quaternion().setFromEuler(e);
+    const q1 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), -Math.PI/2);
+    const q0 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -THREE.MathUtils.degToRad((screen.orientation && screen.orientation.angle) || 0));
+    head.quaternion.copy(q).multiply(q1).multiply(q0);
+  } else {
+    head.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+  }
+}
+
+function update(dt){
+  if (over || !cli) return;
+  if (lock > 0) { lock -= dt; hover = null; dwell = 0; fill.scale.setScalar(.001); }
+  else {
+    const origin = head.getWorldPosition(new THREE.Vector3());
+    const dir = new THREE.Vector3(0,0,-1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+    ray.set(origin, dir);
+    const hit = ray.intersectObjects(targets, false)[0];
+    const h = hit ? hit.object : null;
+    if (h && h === hover) dwell += dt; else { hover = h; dwell = 0; }
+    const p = hover ? Math.min(1, dwell / 1) : 0;
+    fill.scale.setScalar(Math.max(.001, p));
+    if (hover && p >= 1) {
+      const act = hover.userData.act;
+      hover = null; dwell = 0; lock = .7;
+      if (act) act();
+    }
+  }
+  if (fase !== 'saindo') {
+    pat -= dt * 1000;
+    if (pat <= 0) leave();
+  }
+  const f = Math.max(.001, pat / cli.max);
+  custBar.scale.x = f; custBar.position.x = -.3 * (1 - f);
+}
+
+// ---------- Loop estéreo ----------
+function frame(t){
+  const dt = Math.min(.1, (t - last) / 1000); last = t;
+  applyOri(); update(dt);
+  const W = innerWidth, H = innerHeight;
+  R.setViewport(0,0,W/2,H); R.setScissor(0,0,W/2,H); R.render(scene, camL);
+  R.setViewport(W/2,0,W/2,H); R.setScissor(W/2,0,W/2,H); R.render(scene, camR);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', () => {
+  R.setSize(innerWidth, innerHeight);
+  camL.aspect = camR.aspect = innerWidth/2/innerHeight;
+  camL.updateProjectionMatrix(); camR.updateProjectionMatrix();
+});
+
+document.getElementById('go').onclick = async () => {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission();
+  } catch (e) {}
+  document.getElementById('start').style.display = 'none';
+  novo();
+  requestAnimationFrame(frame);
+};
+updateHud();
+</script>
+</body>
+</html>
